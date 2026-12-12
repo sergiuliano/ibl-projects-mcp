@@ -4,7 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { MCP_VERSION } from './contract.js';
+import { MCP_VERSION, PLAN_LIVE_OPERATIONS, STAR_OPERATIONS, PLAN_AGENT_OPERATIONS, RECURRING_OPERATIONS, CUSTOM_FIELDS_OPERATIONS, BOARD_PLAN_SETTINGS_OPERATIONS, GRAPH_OPERATIONS } from './contract.js';
+import {observeMcpToolTransport,type McpToolMetric} from './tool-metrics.js';
 import { createMcpServer } from './server.js';
 import { AccountService, CONNECT_ACCOUNT_TOOL } from './account.js';
 import { BridgeError } from './config.js';
@@ -14,6 +15,7 @@ export const WORKER_PROTOCOL = 1;
 
 export async function runWorker(): Promise<void> {
   let hostElicitation = false;
+  const metrics:McpToolMetric[]=[];
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const digest = createHash('sha256');
   // Hash the actual supervising implementation, not merely a declared revision.
@@ -47,10 +49,11 @@ export async function runWorker(): Promise<void> {
       return true;
     },
   });
-  const server = createMcpServer(account, [CONNECT_ACCOUNT_TOOL], undefined, { workspaceAccess: () => account.workspaceAccess(), liveAccess: () => account.liveAccess(), planAccess: () => account.planAccess(), starsAccess: () => account.starsAccess(), planAgentAccess: () => account.planAgentAccess(), recurringAccess: () => account.recurringAccess(), customFieldsAccess: () => account.customFieldsAccess(), boardPlanSettingsAccess: () => account.boardPlanSettingsAccess() });
+  const server = createMcpServer(account, [CONNECT_ACCOUNT_TOOL], undefined, { workspaceAccess: () => account.workspaceAccess(), liveAccess: () => account.liveAccess(), planAccess: () => account.planAccess(), starsAccess: () => account.starsAccess(), planAgentAccess: () => account.planAgentAccess(), recurringAccess: () => account.recurringAccess(), customFieldsAccess: () => account.customFieldsAccess(), boardPlanSettingsAccess: () => account.boardPlanSettingsAccess(), graphAccess: () => account.graphAccess() });
   // These methods exist only between the local supervisor and its child. They
   // are not tools and the supervisor never forwards them from the MCP host.
   server.fallbackRequestHandler = async request => {
+    if (request.method === 'maddots/tool-metrics') return {metrics:[...metrics]};
     if (request.method === 'maddots/runtime') return {
       version: MCP_VERSION, supervisorDigest, supervisorVersion: SUPERVISOR_VERSION, workerProtocol: WORKER_PROTOCOL,
       account: account.updateSafety(),
@@ -72,7 +75,11 @@ export async function runWorker(): Promise<void> {
   process.once('SIGINT', () => { void close(); });
   process.once('SIGTERM', () => { void close(); });
   server.onclose = () => { void close(); };
-  try { await server.connect(new StdioServerTransport()); }
+  try {
+    const transport=new StdioServerTransport();
+    await server.connect(transport);
+    observeMcpToolTransport(transport,new Set([...PLAN_LIVE_OPERATIONS,...STAR_OPERATIONS,...PLAN_AGENT_OPERATIONS,...RECURRING_OPERATIONS,...CUSTOM_FIELDS_OPERATIONS,...BOARD_PLAN_SETTINGS_OPERATIONS,...GRAPH_OPERATIONS].map(operation=>operation.tool.name).concat('connect_account')),metric=>{metrics.push(metric);if(metrics.length>1000)metrics.shift();});
+  }
   catch (error) { await close(); throw error; }
 }
 

@@ -14,8 +14,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { MCP_VERSION, OPERATIONS, TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_OPERATIONS, LIVE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS } from '../dist/contract.js';
+import { CallToolRequestSchema, ListToolsRequestSchema, ResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { MCP_VERSION, OPERATIONS, TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_OPERATIONS, LIVE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS, GRAPH_TOOL_DEFINITIONS, graphCatalogTools } from '../dist/contract.js';
 import { createMcpServer } from '../dist/server.js';
 import { AccountService } from '../dist/account.js';
 import { accessToken, endpoint, mcpConfig } from '../dist/config.js';
@@ -105,6 +105,34 @@ test('catalog checks all tools and validation schemas before forwarding operatio
   const changed = globalThis.structuredClone(TOOL_DEFINITIONS);
   changed[0].inputSchema.properties = { ...(changed[0].inputSchema.properties || {}), unexpected: { type: 'boolean' } };
   assert.throws(() => verifyCatalog(changed), /schemas/);
+});
+
+test('graph catalog is complete and preserves the compact read result through the bridge', async t => {
+  const catalog=graphCatalogTools([...TOOL_DEFINITIONS,...GRAPH_TOOL_DEFINITIONS]);
+  assert.equal(verifyCatalog(catalog),'workspace');
+  assert.throws(()=>verifyCatalog(catalog.filter(tool=>tool.name!=='upsert_graph')),/tool list/);
+  const toolResult={content:[{type:'text',text:'Note data\n[truncated] Continue with find_nodes.'}]};
+  const f=await fixture(t,{catalog,toolResult}),remote=new RemoteService(f.env);
+  const account=new AccountService(f.env,{remote});t.after(()=>account.close());
+  await account.workspaceAccess();assert.equal(remote.graphAccess(),true);
+  assert.deepEqual(await account.callTool('get_context',{repo:'github.com/example/repo',maxTokens:128}),toolResult);
+  assert.equal(f.calls.at(-1)._meta['maddots/graph'],true);
+  assert.equal(f.requestHeaders[0]['x-maddots-mcp-graph'],'1');
+});
+
+test('worker measures bridge-local account and rejected calls without retaining their payloads', async t => {
+  const directory=await mkdtemp(join(await realpath(tmpdir()),'maddots-worker-metrics-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const worker=new Client({name:'private-worker-fixture',version:'1'});
+  const transport=new StdioClientTransport({command:process.execPath,args:[join(root,'dist/worker.js')],env:{...cleanEnv(),PM_MCP_WORKER:'1',PM_MCP_STATE_DIR:directory},stderr:'pipe'});
+  let stderr='';transport.stderr?.on('data',part=>{stderr+=String(part);});
+  await worker.connect(transport);t.after(()=>worker.close());
+  const results=[await worker.callTool({name:'connect_account',arguments:{action:'status'}}),await worker.callTool({name:'get_context',arguments:{repo:'github.com/example/repo',maxTokens:127}})];
+  const {metrics}=await worker.request({method:'maddots/tool-metrics'},ResultSchema);
+  assert.deepEqual(metrics.map(metric=>metric.tool),['connect_account','get_context']);
+  assert.deepEqual(metrics.map(metric=>metric.responseChars),results.map(result=>JSON.stringify(result).length));
+  assert.deepEqual(metrics.map(metric=>metric.isError),[false,true]);assert(metrics.every(metric=>!metric.truncated&&metric.latencyMs>=0));
+  assert(metrics.every(metric=>Object.keys(metric).sort().join(',')==='isError,latencyMs,responseChars,tool,truncated'));
+  assert.equal(stderr,'');
 });
 
 test('commitment-blocker catalog rejects a client export with the previous card-only schema', () => {

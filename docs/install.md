@@ -299,6 +299,12 @@ Stars belong only to the authenticated account, including for admins. A broad co
 `star_task` and `unstar_task` set personal state, with no shared task edits or version requirement. Optional `idempotencyKey` values are validated but never replay a stored result. Every retry rechecks access; repeated stars preserve their timestamp. The bridge does not automatically retry writes. Native HTTP clients opt in with `x-maddots-mcp-stars: 1` or `params._meta: {"maddots/stars":true}` alongside their existing contract revision.
 
 
+### Project Graph
+
+The client requests Graph support when it connects. After a runtime update, reconnect the MCP server in your host to refresh its tools. A valid account approval can be reused.
+
+Start a task with `get_context`. Supply either the board ID or the mapped Git repository, plus a short `query` or the task's `cardId`. The default budget is 1,500 estimated tokens. Use `find_nodes` for additional details. Board editors with write access can record verified notes and code references with `upsert_graph`.
+
 ### Recurring tasks
 
 The client automatically discovers recurring support without reconnecting the account. Use `create_recurring_task` for atomic task and schedule creation. Select an existing Backlog or To do column to keep an untouched future template only in Recurring until its appearance time. `list_recurring_tasks` includes pending templates; `get_task_settings` returns their separate settings version for `update_task_settings`.

@@ -25,7 +25,7 @@ async function fixture() {
   await writeFile(join(directory, 'LICENSE'), 'Synthetic MIT license fixture\n');
   await writeFile(join(directory, '.env'), 'SYNTHETIC_SECRET=not-for-distribution\n');
   await writeFile(join(directory, 'private-source.ts'), 'export const privateFixture = true;\n');
-  for (const name of ['contract', 'server', 'remote', 'config', 'account', 'credentials', 'pairing', 'harness', 'runtime', 'worker', 'supervisor', 'updater', 'npm']) {
+  for (const name of ['contract', 'server', 'tool-metrics', 'remote', 'config', 'account', 'credentials', 'pairing', 'harness', 'runtime', 'worker', 'supervisor', 'updater', 'npm']) {
     await writeFile(join(directory, 'dist', name + '.js'), 'export {};\n');
   }
   await writeFile(join(directory, 'dist/cli.js'), `#!/usr/bin/env node
@@ -62,6 +62,7 @@ test('release packs only runtime files, removes scripts and clean-installs the e
     const entries = execFileSync('tar', ['-tzf', artifact], { encoding: 'utf8' }).trim().split('\n');
     assert.ok(entries.includes('package/npm-shrinkwrap.json'));
     assert.ok(entries.includes('package/dist/cli.js'));
+    assert.ok(entries.includes('package/dist/tool-metrics.js'));
     assert.ok(!entries.some(name => /private-source|\.env|node_modules|scripts|package-lock/.test(name)));
     const packed = JSON.parse(execFileSync('tar', ['-xOzf', artifact, 'package/package.json'], { encoding: 'utf8' }));
     assert.equal(result.sourcePackage, 'maddots-mcp');
