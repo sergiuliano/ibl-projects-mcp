@@ -170,6 +170,24 @@ export const PLAN_AGENT_ALL_WORKSPACE_TOOL_DEFINITIONS: Tool[] = PLAN_AGENT_TOOL
   ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, workspaceId: { ...uuid, description: 'An active workspace returned by list_workspaces. Omit to use the connection default workspace.' } } },
 }));
 
+// Keep the signed plan-agent revision 1 catalog byte-for-byte compatible.
+export const MCP_STAGE_OPENING_HEADER = 'x-maddots-mcp-stage-opening';
+export const MCP_STAGE_OPENING_CAPABILITY_VERSION = '1';
+const openingFields = {planId:uuid,stageId:uuid,dryRun:bool,expectedVersion:planVersion,expectedPreviewHash:{type:'string',pattern:'^[a-f0-9]{64}$'}};
+const openingRequirements = ' Admin or listed plan manager only. Preview with dryRun true. To apply, send dryRun false and the stage expectedVersion from list_plan_stages. Include expectedPreviewHash from the preview to guard against changed impact. No cards move and commitment dates stay unchanged.';
+export const STAGE_OPENING_OPERATIONS: Operation[] = [
+  operation('open_plan_stage', 'Open one stage today (UTC), leaving previous stages open. Already open stages stay unchanged. This never queues automatic promotion. Use promote_stage separately.' + openingRequirements, 'POST', '/plan/milestones/:id/open', openingFields, ['planId','stageId','dryRun'], {pathKey:'stageId'}),
+  operation('set_plan_stage_opening', 'Set mode date with opensOn YYYY-MM-DD or after_previous without a date. Review status and automaticOnOpening for future promotion. Completed stages and delays to started work are rejected.' + openingRequirements, 'POST', '/plan/milestones/:id/opening', {...openingFields,mode:{enum:['date','after_previous']},opensOn:date}, ['planId','stageId','dryRun','mode'], {pathKey:'stageId'}),
+];
+for(const {tool} of STAGE_OPENING_OPERATIONS){
+  tool.inputSchema.allOf=[{if:{required:['dryRun'],properties:{dryRun:{const:false}}},then:{required:['expectedVersion']}}];
+  if(tool.name==='set_plan_stage_opening')tool.inputSchema.allOf=[...tool.inputSchema.allOf as object[],{if:{required:['mode'],properties:{mode:{const:'date'}}},then:{required:['opensOn']},else:{not:{required:['opensOn']}}}];
+}
+export const STAGE_OPENING_TOOL_DEFINITIONS: Tool[] = STAGE_OPENING_OPERATIONS.map(({tool}) => tool);
+export const STAGE_OPENING_ALL_WORKSPACE_TOOL_DEFINITIONS: Tool[] = STAGE_OPENING_TOOL_DEFINITIONS.map(tool => ({
+  ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, workspaceId: { ...uuid, description: 'An active workspace returned by list_workspaces. Omit to use the connection default workspace.' } } },
+}));
+
 // Recurrence is independently negotiated; every earlier catalog stays unchanged.
 export const MCP_RECURRING_HEADER = 'x-maddots-mcp-recurring';
 export const MCP_RECURRING_CAPABILITY_VERSION = '1';

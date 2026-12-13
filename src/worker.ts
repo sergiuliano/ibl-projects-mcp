@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { MCP_VERSION, PLAN_LIVE_OPERATIONS, STAR_OPERATIONS, PLAN_AGENT_OPERATIONS, RECURRING_OPERATIONS, CUSTOM_FIELDS_OPERATIONS, BOARD_PLAN_SETTINGS_OPERATIONS, GRAPH_OPERATIONS } from './contract.js';
+import { MCP_VERSION, PLAN_LIVE_OPERATIONS, STAR_OPERATIONS, PLAN_AGENT_OPERATIONS, STAGE_OPENING_OPERATIONS, RECURRING_OPERATIONS, CUSTOM_FIELDS_OPERATIONS, BOARD_PLAN_SETTINGS_OPERATIONS, GRAPH_OPERATIONS } from './contract.js';
 import {observeMcpToolTransport,type McpToolMetric} from './tool-metrics.js';
 import { createMcpServer } from './server.js';
 import { AccountService, CONNECT_ACCOUNT_TOOL } from './account.js';
@@ -49,7 +49,7 @@ export async function runWorker(): Promise<void> {
       return true;
     },
   });
-  const server = createMcpServer(account, [CONNECT_ACCOUNT_TOOL], undefined, { workspaceAccess: () => account.workspaceAccess(), liveAccess: () => account.liveAccess(), planAccess: () => account.planAccess(), starsAccess: () => account.starsAccess(), planAgentAccess: () => account.planAgentAccess(), recurringAccess: () => account.recurringAccess(), customFieldsAccess: () => account.customFieldsAccess(), boardPlanSettingsAccess: () => account.boardPlanSettingsAccess(), graphAccess: () => account.graphAccess() });
+  const server = createMcpServer(account, [CONNECT_ACCOUNT_TOOL], undefined, { workspaceAccess: () => account.workspaceAccess(), liveAccess: () => account.liveAccess(), planAccess: () => account.planAccess(), starsAccess: () => account.starsAccess(), planAgentAccess: () => account.planAgentAccess(), stageOpeningAccess: () => account.stageOpeningAccess(), recurringAccess: () => account.recurringAccess(), customFieldsAccess: () => account.customFieldsAccess(), boardPlanSettingsAccess: () => account.boardPlanSettingsAccess(), graphAccess: () => account.graphAccess() });
   // These methods exist only between the local supervisor and its child. They
   // are not tools and the supervisor never forwards them from the MCP host.
   server.fallbackRequestHandler = async request => {
@@ -78,7 +78,7 @@ export async function runWorker(): Promise<void> {
   try {
     const transport=new StdioServerTransport();
     await server.connect(transport);
-    observeMcpToolTransport(transport,new Set([...PLAN_LIVE_OPERATIONS,...STAR_OPERATIONS,...PLAN_AGENT_OPERATIONS,...RECURRING_OPERATIONS,...CUSTOM_FIELDS_OPERATIONS,...BOARD_PLAN_SETTINGS_OPERATIONS,...GRAPH_OPERATIONS].map(operation=>operation.tool.name).concat('connect_account')),metric=>{metrics.push(metric);if(metrics.length>1000)metrics.shift();});
+    observeMcpToolTransport(transport,new Set([...PLAN_LIVE_OPERATIONS,...STAR_OPERATIONS,...PLAN_AGENT_OPERATIONS,...STAGE_OPENING_OPERATIONS,...RECURRING_OPERATIONS,...CUSTOM_FIELDS_OPERATIONS,...BOARD_PLAN_SETTINGS_OPERATIONS,...GRAPH_OPERATIONS].map(operation=>operation.tool.name).concat('connect_account')),metric=>{metrics.push(metric);if(metrics.length>1000)metrics.shift();});
   }
   catch (error) { await close(); throw error; }
 }

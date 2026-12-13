@@ -154,7 +154,9 @@ A service advertising `maddots/plan-agent` supports five additional tools: `list
 
 `add_dependency` and `remove_dependency` set up to 100 links in one transaction, using task IDs or import refs and optional `source`. Existing links return `created:false`; missing links return `deleted:false`. Supply `expectedPlanVersion` only when requiring an unchanged plan revision. Admins and listed plan managers can write links with read access to the blocked tasks.
 
-`list_plan_stages` reads stage status, counts and promotion availability. Admins and PMs can read stages and preview `promote_stage` with `dryRun:true`; applying needs an Admin or a manager of the stage's plan. Review the preview, then apply with `dryRun:false`, its `previewHash` as `expectedPreviewHash`, and an `idempotencyKey`. A stale preview requires a fresh review. Human-placed tasks need an explicit manager choice. The bridge never retries automatically; automatic mode, opening stages early, parking and undo stay in the app.
+`list_plan_stages` reads stage status, counts and promotion availability. Admins and PMs can read stages and preview `promote_stage` with `dryRun:true`; applying needs an Admin or a manager of the stage's plan. Review the preview, then apply with `dryRun:false`, its `previewHash` as `expectedPreviewHash`, and an `idempotencyKey`. A stale preview requires a fresh review. Human-placed tasks need an explicit manager choice. The bridge never retries automatically; automatic mode settings, parking and undo stay in the app.
+
+The bridge also negotiates `x-maddots-mcp-stage-opening: 1` for Admins and plan managers. Preview `open_plan_stage` with `{"planId":"<plan>","stageId":"<stage>","dryRun":true}`. To schedule with `set_plan_stage_opening`, add `"mode":"date","opensOn":"2026-12-20"` or use `"mode":"after_previous"` without a date. Check the resulting status, visible counts and `automaticOnOpening`. Apply with `dryRun:false`, the stage’s `expectedVersion` and the reviewed `expectedPreviewHash`. Opening immediately leaves every card in place. Future scheduled openings follow the effective promotion setting.
 
 
 ### Recurring tasks
