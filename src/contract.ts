@@ -274,16 +274,29 @@ const graphExamples = {
     operations:[{op:'upsertNode',key:'photos.importer',type:'component',title:'Product photo importer',summary:'Imports product photos.'}],
   },
 };
+// Preserve the original wire catalog for existing clients. Only top-level
+// Graph targets accept a copied link. Edge endpoints still require board UUIDs.
+const graphBoardTarget:Schema = {
+  ...text(2048), pattern:'^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|https?://[^/\\s?#]+/projects/[0-9a-fA-F-]{36}/?(?:[?][^\\s#]*)?)$',
+  description:'Board UUID, project UUID from the board URL, or full MadDots board URL. A workspace ID only scopes a search.',
+};
+export function graphTargetTool(tool:Tool):Tool {
+  if(!['get_context','find_nodes','upsert_graph'].includes(tool.name))return tool;
+  const properties={...tool.inputSchema.properties,boardId:graphBoardTarget};
+  return {...tool,inputSchema:{...tool.inputSchema,properties}};
+}
+
 // Some MCP hosts render only the branches of oneOf and lose sibling fields.
 // Keep the original wire contract for bridges that pin its exact schema.
 export function explicitGraphTool(tool: Tool): Tool {
-  const {name, inputSchema} = tool;
+  const {name, inputSchema} = graphTargetTool(tool);
+  const targetHint=' boardId accepts a board UUID, project UUID or full MadDots board URL.';
   if (name === 'get_context' || name === 'find_nodes') {
     const {boardId, repo, ...options} = inputSchema.properties as Record<string, Schema>;
     const oneOf = [object({boardId, ...options}, ['boardId']), object({repo, ...options}, ['repo'])];
     const example = graphExamples[name];
-    const hint = name === 'get_context' ? ' A query accepts 1 to 200 characters.' : '';
-    const description = tool.description+' Supply exactly one of boardId or repo.'+hint+' Example '+JSON.stringify(example);
+    const hint = name === 'get_context' ? ' Task links select their card. A query accepts 1 to 200 characters.' : '';
+    const description = tool.description+' Supply exactly one of boardId or repo.'+targetHint+' Shared repos search readable boards in one workspace.'+hint+' Example '+JSON.stringify(example);
     return {...tool, description, inputSchema: {...inputSchema, oneOf, examples:[example]}};
   }
   if (name !== 'upsert_graph') return tool;
@@ -298,7 +311,7 @@ export function explicitGraphTool(tool: Tool): Tool {
   const create = graphExamples.upsert_graph;
   const edit = {...create, idempotencyKey:'example-update-02',
     operations:[{op:'upsertNode',key:'photos.importer',expectedVersion:1,summary:'Imports JPEG photos.'}]};
-  const description = tool.description+' Use a fresh idempotencyKey for each write. Create example '+JSON.stringify(create)+
+  const description = tool.description+targetHint+' Use a fresh idempotencyKey for each write. Create example '+JSON.stringify(create)+
     '. To edit, use the version from find_nodes, e.g. '+JSON.stringify(edit.operations[0]);
   return {...tool, description, inputSchema: {...inputSchema, examples:[create,edit], properties: {
     ...fields, operations: {...operations, items: {oneOf}},

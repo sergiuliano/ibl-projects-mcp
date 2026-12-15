@@ -1,7 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ReadResourceRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-import { explicitGraphTool, MCP_VERSION, GRAPH_TOOL_DEFINITIONS, GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS, GRAPH_SERVER_INSTRUCTIONS, graphCatalogTools, TOOL_DEFINITIONS, ALL_WORKSPACE_TOOL_DEFINITIONS, LIVE_TOOL_DEFINITIONS, LIVE_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_ALL_WORKSPACE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS, STAR_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_AGENT_TOOL_DEFINITIONS, STAGE_OPENING_TOOL_DEFINITIONS, PLAN_AGENT_ALL_WORKSPACE_TOOL_DEFINITIONS, STAGE_OPENING_ALL_WORKSPACE_TOOL_DEFINITIONS, RECURRING_TOOL_DEFINITIONS, RECURRING_ALL_WORKSPACE_TOOL_DEFINITIONS, CUSTOM_FIELDS_TOOL_DEFINITIONS, CUSTOM_FIELDS_ALL_WORKSPACE_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_ALL_WORKSPACE_TOOL_DEFINITIONS } from './contract.js';
+import { graphTargetTool, explicitGraphTool, MCP_VERSION, GRAPH_TOOL_DEFINITIONS, GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS, GRAPH_SERVER_INSTRUCTIONS, graphCatalogTools, TOOL_DEFINITIONS, ALL_WORKSPACE_TOOL_DEFINITIONS, LIVE_TOOL_DEFINITIONS, LIVE_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_ALL_WORKSPACE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS, STAR_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_AGENT_TOOL_DEFINITIONS, STAGE_OPENING_TOOL_DEFINITIONS, PLAN_AGENT_ALL_WORKSPACE_TOOL_DEFINITIONS, STAGE_OPENING_ALL_WORKSPACE_TOOL_DEFINITIONS, RECURRING_TOOL_DEFINITIONS, RECURRING_ALL_WORKSPACE_TOOL_DEFINITIONS, CUSTOM_FIELDS_TOOL_DEFINITIONS, CUSTOM_FIELDS_ALL_WORKSPACE_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_ALL_WORKSPACE_TOOL_DEFINITIONS } from './contract.js';
 
 export type McpService = { callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> };
 
@@ -25,8 +25,8 @@ const customFieldsValidators = new Map(CUSTOM_FIELDS_TOOL_DEFINITIONS.map(tool =
 const customFieldsWorkspaceValidators = new Map(CUSTOM_FIELDS_ALL_WORKSPACE_TOOL_DEFINITIONS.map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
 const boardPlanSettingsValidators = new Map(BOARD_PLAN_SETTINGS_TOOL_DEFINITIONS.map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
 const boardPlanSettingsWorkspaceValidators = new Map(BOARD_PLAN_SETTINGS_ALL_WORKSPACE_TOOL_DEFINITIONS.map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
-const graphValidators = new Map(graphCatalogTools([...TOOL_DEFINITIONS,...GRAPH_TOOL_DEFINITIONS]).map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
-const graphWorkspaceValidators = new Map(graphCatalogTools([...ALL_WORKSPACE_TOOL_DEFINITIONS,...GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS]).map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
+const graphValidators = new Map(graphCatalogTools([...TOOL_DEFINITIONS,...GRAPH_TOOL_DEFINITIONS]).map(tool => [tool.name, baseValidator.getValidator(graphTargetTool(tool).inputSchema)]));
+const graphWorkspaceValidators = new Map(graphCatalogTools([...ALL_WORKSPACE_TOOL_DEFINITIONS,...GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS]).map(tool => [tool.name, baseValidator.getValidator(graphTargetTool(tool).inputSchema)]));
 const workspaceValidators = new Map(ALL_WORKSPACE_TOOL_DEFINITIONS.map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
 
 export function createMcpServer(service: McpService, additionalTools: readonly Tool[] = [],decorateTool?:(tool:Tool)=>Tool, options: {workspaceAccess?: boolean | (() => Promise<boolean>); liveAccess?: boolean | (() => Promise<boolean>); planAccess?: boolean | (() => Promise<boolean>); planAvailable?:boolean; hostedStages?:boolean; starsAccess?:boolean | (() => Promise<boolean>); starsAvailable?:boolean; planAgentAccess?:boolean | (() => Promise<boolean>); planAgentAvailable?:boolean; stageOpeningAccess?:boolean | (() => Promise<boolean>); stageOpeningAvailable?:boolean; recurringAccess?:boolean | (() => Promise<boolean>); recurringAvailable?:boolean; customFieldsAccess?:boolean | (() => Promise<boolean>); customFieldsAvailable?:boolean; boardPlanSettingsAccess?:boolean | (() => Promise<boolean>); boardPlanSettingsAvailable?:boolean; graphAccess?:boolean | (() => Promise<boolean>); graphAvailable?:boolean; explicitGraphSchema?:boolean; resources?: {origin:string; read(uri:string):Promise<unknown>}} = {}): Server {
@@ -101,7 +101,7 @@ const graphHints = new Map([...GRAPH_TOOL_DEFINITIONS,...GRAPH_ALL_WORKSPACE_TOO
 const fieldChecks = new WeakMap<GraphField, ReturnType<AjvJsonSchemaValidator['getValidator']>>();
 function graphInputError(tool: Tool, args: Record<string, unknown>) {
   if (tool.name !== 'upsert_graph' && Object.hasOwn(args,'repo') === Object.hasOwn(args,'boardId')) {
-    return tool.name + ' requires exactly one of boardId or repo. For a shared repo use boardId alone.';
+    return tool.name + ' requires exactly one of boardId or repo. Use a board UUID, project UUID or MadDots board link in boardId.';
   }
   return graphFieldError(graphHints.get(tool)!, args, tool.name) ?? tool.name + ' requires valid Graph arguments.';
 }
@@ -165,6 +165,7 @@ function graphFieldError(field: GraphField, value: unknown, path: string): strin
   if (field.type==='integer') return path+' requires an integer in the range '+field.minimum+' to '+field.maximum+'.';
   if (field.type==='boolean') return path+' requires true or false.';
   if (field.pattern) {
+    if (path.endsWith('.boardId')) return path+' requires a board UUID, project UUID or MadDots board URL.';
     if (path.endsWith('.key') || path.includes('.keys[')) return path+' must match [a-z0-9][a-z0-9._-]{0,63}.';
     if (path.endsWith('.commit')) return path+' requires a full 40 or 64 digit hexadecimal commit ID.';
     if (path.endsWith('.idempotencyKey')) return path+' requires 16 to 128 printable ASCII characters without spaces. Use a fresh UUID.';

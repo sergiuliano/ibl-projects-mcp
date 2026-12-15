@@ -138,6 +138,12 @@ The authenticated UI can preview a date change with `POST /api/plan/milestones/:
 
 Plan capability revision 2 adds eleven Plan tools to the unchanged live catalog, giving 38 hosted tools for either approved workspace mode. Native callers select `x-maddots-mcp-contract: 2` or `params._meta: {"maddots/contract":"2"}` on each relevant request. This bridge sends revision 1 in the header and lists main tools without metadata. It requests revision 2 only after the authenticated service signals Plan access for the selected workspace. The default server switch is off; disabled workspaces and members without Plan data retain the main catalog. Header-less catalogs remain 25/26 tools and revision 1 remains 27. Exact schema validation applies to all six supported catalogs, and discovery never changes the approved scope.
 
+## Project graph
+
+Use `get_context` with `boardId` set to the board UUID, the project UUID in its address, or a full MadDots board URL. A task URL also selects its card. With `repo` instead of `boardId`, the server ranks nodes across readable boards within one workspace under a shared token budget. Supply `workspaceId` when a repository spans workspaces.
+
+`find_nodes` accepts the same board or repository targets. Multi-board results identify the source board. Supply its internal UUID in `neighborsOf.boardId` for duplicate keys. Use one board UUID, project UUID or board URL for `upsert_graph`. A workspace ID only scopes a request.
+
 ## Personal starred tasks capability
 
 A service advertising `maddots/stars` supports `list_starred_tasks`, `star_task` and `unstar_task`. This source client automatically negotiates the advertised capability during authenticated discovery and preserves existing approvals. Older servers and clients retain their exact catalogs. Refresh host discovery to see newly available tools. These source changes do not publish or replace a signed client release.
