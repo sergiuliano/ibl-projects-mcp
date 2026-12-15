@@ -1,7 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ReadResourceRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-import { MCP_VERSION, GRAPH_TOOL_DEFINITIONS, GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS, GRAPH_SERVER_INSTRUCTIONS, graphCatalogTools, TOOL_DEFINITIONS, ALL_WORKSPACE_TOOL_DEFINITIONS, LIVE_TOOL_DEFINITIONS, LIVE_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_ALL_WORKSPACE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS, STAR_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_AGENT_TOOL_DEFINITIONS, STAGE_OPENING_TOOL_DEFINITIONS, PLAN_AGENT_ALL_WORKSPACE_TOOL_DEFINITIONS, STAGE_OPENING_ALL_WORKSPACE_TOOL_DEFINITIONS, RECURRING_TOOL_DEFINITIONS, RECURRING_ALL_WORKSPACE_TOOL_DEFINITIONS, CUSTOM_FIELDS_TOOL_DEFINITIONS, CUSTOM_FIELDS_ALL_WORKSPACE_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_ALL_WORKSPACE_TOOL_DEFINITIONS } from './contract.js';
+import { explicitGraphTool, MCP_VERSION, GRAPH_TOOL_DEFINITIONS, GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS, GRAPH_SERVER_INSTRUCTIONS, graphCatalogTools, TOOL_DEFINITIONS, ALL_WORKSPACE_TOOL_DEFINITIONS, LIVE_TOOL_DEFINITIONS, LIVE_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_TOOL_DEFINITIONS, PLAN_ALL_WORKSPACE_TOOL_DEFINITIONS, STAR_TOOL_DEFINITIONS, STAR_ALL_WORKSPACE_TOOL_DEFINITIONS, PLAN_AGENT_TOOL_DEFINITIONS, STAGE_OPENING_TOOL_DEFINITIONS, PLAN_AGENT_ALL_WORKSPACE_TOOL_DEFINITIONS, STAGE_OPENING_ALL_WORKSPACE_TOOL_DEFINITIONS, RECURRING_TOOL_DEFINITIONS, RECURRING_ALL_WORKSPACE_TOOL_DEFINITIONS, CUSTOM_FIELDS_TOOL_DEFINITIONS, CUSTOM_FIELDS_ALL_WORKSPACE_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_TOOL_DEFINITIONS, BOARD_PLAN_SETTINGS_ALL_WORKSPACE_TOOL_DEFINITIONS } from './contract.js';
 
 export type McpService = { callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> };
 
@@ -29,7 +29,7 @@ const graphValidators = new Map(graphCatalogTools([...TOOL_DEFINITIONS,...GRAPH_
 const graphWorkspaceValidators = new Map(graphCatalogTools([...ALL_WORKSPACE_TOOL_DEFINITIONS,...GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS]).map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
 const workspaceValidators = new Map(ALL_WORKSPACE_TOOL_DEFINITIONS.map(tool => [tool.name, baseValidator.getValidator(tool.inputSchema)]));
 
-export function createMcpServer(service: McpService, additionalTools: readonly Tool[] = [],decorateTool?:(tool:Tool)=>Tool, options: {workspaceAccess?: boolean | (() => Promise<boolean>); liveAccess?: boolean | (() => Promise<boolean>); planAccess?: boolean | (() => Promise<boolean>); planAvailable?:boolean; hostedStages?:boolean; starsAccess?:boolean | (() => Promise<boolean>); starsAvailable?:boolean; planAgentAccess?:boolean | (() => Promise<boolean>); planAgentAvailable?:boolean; stageOpeningAccess?:boolean | (() => Promise<boolean>); stageOpeningAvailable?:boolean; recurringAccess?:boolean | (() => Promise<boolean>); recurringAvailable?:boolean; customFieldsAccess?:boolean | (() => Promise<boolean>); customFieldsAvailable?:boolean; boardPlanSettingsAccess?:boolean | (() => Promise<boolean>); boardPlanSettingsAvailable?:boolean; graphAccess?:boolean | (() => Promise<boolean>); graphAvailable?:boolean; resources?: {origin:string; read(uri:string):Promise<unknown>}} = {}): Server {
+export function createMcpServer(service: McpService, additionalTools: readonly Tool[] = [],decorateTool?:(tool:Tool)=>Tool, options: {workspaceAccess?: boolean | (() => Promise<boolean>); liveAccess?: boolean | (() => Promise<boolean>); planAccess?: boolean | (() => Promise<boolean>); planAvailable?:boolean; hostedStages?:boolean; starsAccess?:boolean | (() => Promise<boolean>); starsAvailable?:boolean; planAgentAccess?:boolean | (() => Promise<boolean>); planAgentAvailable?:boolean; stageOpeningAccess?:boolean | (() => Promise<boolean>); stageOpeningAvailable?:boolean; recurringAccess?:boolean | (() => Promise<boolean>); recurringAvailable?:boolean; customFieldsAccess?:boolean | (() => Promise<boolean>); customFieldsAvailable?:boolean; boardPlanSettingsAccess?:boolean | (() => Promise<boolean>); boardPlanSettingsAvailable?:boolean; graphAccess?:boolean | (() => Promise<boolean>); graphAvailable?:boolean; explicitGraphSchema?:boolean; resources?: {origin:string; read(uri:string):Promise<unknown>}} = {}): Server {
   const dynamic = typeof options.workspaceAccess === 'function';
   const catalog = async () => typeof options.workspaceAccess === 'function' ? options.workspaceAccess() : options.workspaceAccess === true;
   const currentLive = async () => typeof options.liveAccess === 'function' ? options.liveAccess() : options.liveAccess === true;
@@ -64,15 +64,111 @@ export function createMcpServer(service: McpService, additionalTools: readonly T
     const validator = new AjvJsonSchemaValidator();
     for (const tool of additionalTools) validators.set(tool.name, validator.getValidator(tool.inputSchema));
   }
-  server.setRequestHandler(ListToolsRequestSchema, async () => {const wide=await catalog(),live=await currentLive(),plan=typeof options.planAccess==='function' ? live&&await currentPlan() : options.planAccess===true;return {tools:toolsFor(wide,live,plan,await currentStars(),await currentPlanAgent(),await currentStageOpening(),await currentRecurring(),await currentCustomFields(),await currentBoardPlanSettings(),await currentGraph()),...((options.planAvailable||options.starsAvailable||options.planAgentAvailable||options.stageOpeningAvailable||options.recurringAvailable||options.customFieldsAvailable||options.boardPlanSettingsAvailable||options.graphAvailable)?{_meta:{...(options.planAvailable?{'maddots/plan':true}:{}),...(options.starsAvailable?{'maddots/stars':true}:{}),...(options.planAgentAvailable?{'maddots/plan-agent':true}:{}),...(options.stageOpeningAvailable?{'maddots/stage-opening':true}:{}),...(options.recurringAvailable?{'maddots/recurring':true}:{}),...(options.customFieldsAvailable?{'maddots/custom-fields':true}:{}),...(options.boardPlanSettingsAvailable?{'maddots/board-plan-settings':true}:{}),...(options.graphAvailable?{'maddots/graph':true}:{})}}:{})};});
+  server.setRequestHandler(ListToolsRequestSchema, async request => {
+    const wide=await catalog(),live=await currentLive(),plan=typeof options.planAccess==='function' ? live&&await currentPlan() : options.planAccess===true;
+    const graph = await currentGraph();
+    const tools = toolsFor(wide,live,plan,await currentStars(),await currentPlanAgent(),await currentStageOpening(),await currentRecurring(),await currentCustomFields(),await currentBoardPlanSettings(),graph);
+    const explicit = graph && (options.explicitGraphSchema || request.params?._meta?.['maddots/graph-schema'] === 2);
+    return {tools: explicit ? tools.map(explicitGraphTool) : tools,...((options.planAvailable||options.starsAvailable||options.planAgentAvailable||options.stageOpeningAvailable||options.recurringAvailable||options.customFieldsAvailable||options.boardPlanSettingsAvailable||options.graphAvailable)?{_meta:{...(options.planAvailable?{'maddots/plan':true}:{}),...(options.starsAvailable?{'maddots/stars':true}:{}),...(options.planAgentAvailable?{'maddots/plan-agent':true}:{}),...(options.stageOpeningAvailable?{'maddots/stage-opening':true}:{}),...(options.recurringAvailable?{'maddots/recurring':true}:{}),...(options.customFieldsAvailable?{'maddots/custom-fields':true}:{}),...(options.boardPlanSettingsAvailable?{'maddots/board-plan-settings':true}:{}),...(options.graphAvailable?{'maddots/graph':true}:{})}}:{})};});
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const wide=await catalog(),live=await currentLive(),plan=typeof options.planAccess==='function' ? live&&await currentPlan() : options.planAccess===true;
     const graph=await currentGraph();
     const validate = validators.get(request.params.name) ?? (graph&&(['get_context','find_nodes','upsert_graph','update_project'].includes(request.params.name)) ? (wide ? graphWorkspaceValidators : graphValidators).get(request.params.name) : undefined) ?? (await currentBoardPlanSettings() ? (wide ? boardPlanSettingsWorkspaceValidators : boardPlanSettingsValidators).get(request.params.name) : undefined) ?? (await currentCustomFields() ? (wide ? customFieldsWorkspaceValidators : customFieldsValidators).get(request.params.name) : undefined) ?? (await currentRecurring() ? (wide ? recurringWorkspaceValidators : recurringValidators).get(request.params.name) : undefined) ?? (await currentStars() ? (wide ? starWorkspaceValidators : starValidators).get(request.params.name) : undefined) ?? (await currentPlanAgent() || options.hostedStages&&isStageTool(request.params.name) ? (wide ? planAgentWorkspaceValidators : planAgentValidators).get(request.params.name) : undefined) ?? (await currentStageOpening() ? (wide ? stageOpeningWorkspaceValidators : stageOpeningValidators).get(request.params.name) : undefined) ?? (plan ? (wide ? planWorkspaceValidators : planValidators) : live ? (wide ? liveWorkspaceValidators : liveValidators) : (wide ? workspaceValidators : baseValidators)).get(request.params.name);
     const args = request.params.arguments ?? {};
-    if (!validate || !validate(args).valid) return { isError: true, content: [{ type: 'text', text: 'Unknown tool or invalid input. Use the advertised tool schema.' }] };
+    if (!validate || !validate(args).valid) {
+      const tool = graph && validate && !validators.has(request.params.name)
+        ? (wide ? GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS : GRAPH_TOOL_DEFINITIONS).find(t => t.name === request.params.name)
+        : undefined;
+      const text = tool ? graphInputError(tool, args) : 'Unknown tool or invalid input. Use the advertised tool schema.';
+      return {isError: true, content: [{type: 'text', text}]};
+    }
     if (extra.signal.aborted) return { isError: true, content: [{ type: 'text', text: 'Request cancelled before submission.' }] };
     return service.callTool(request.params.name, args, extra.signal);
   });
   return server;
+}
+
+// Diagnostics run only after the pinned schema rejects a request. Walk the
+// selected branch, never print argument values or raw validator messages.
+type GraphField = {
+  properties?: Record<string, GraphField>; required?: string[]; dependencies?: Record<string,string[]>;
+  oneOf?: GraphField[]; anyOf?: GraphField[]; items?: GraphField; const?: string; enum?: string[];
+  type?: string; format?: string; pattern?: string; minimum?: number; maximum?: number;
+  minLength?: number; maxLength?: number; minItems?: number; maxItems?: number; uniqueItems?: boolean;
+};
+const graphHints = new Map([...GRAPH_TOOL_DEFINITIONS,...GRAPH_ALL_WORKSPACE_TOOL_DEFINITIONS]
+  .map(tool => [tool, explicitGraphTool(tool).inputSchema as GraphField]));
+const fieldChecks = new WeakMap<GraphField, ReturnType<AjvJsonSchemaValidator['getValidator']>>();
+function graphInputError(tool: Tool, args: Record<string, unknown>) {
+  if (tool.name !== 'upsert_graph' && Object.hasOwn(args,'repo') === Object.hasOwn(args,'boardId')) {
+    return tool.name + ' requires exactly one of boardId or repo. For a shared repo use boardId alone.';
+  }
+  return graphFieldError(graphHints.get(tool)!, args, tool.name) ?? tool.name + ' requires valid Graph arguments.';
+}
+function graphFieldError(field: GraphField, value: unknown, path: string): string | undefined {
+  if (field.anyOf) return value === null ? undefined : graphFieldError(field.anyOf[0],value,path);
+  if (field.items) {
+    const {items,minItems=0,maxItems,uniqueItems} = field;
+    if (!Array.isArray(value) || value.length < minItems || (maxItems !== undefined && value.length > maxItems))
+      return path + ' requires an array with ' + minItems + ' to ' + maxItems + ' items.';
+    for (let i=0; i<value.length; i++) {
+      const problem=graphFieldError(items,value[i],path+'['+i+']');
+      if (problem) return problem;
+    }
+    if (uniqueItems && new Set(value).size !== value.length) return path + ' requires unique items.';
+    return;
+  }
+  if (field.properties || field.oneOf) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return path + ' requires an object.';
+    const obj = value as Record<string,unknown>;
+    // Read tools have all fields at the root. Operations and edge endpoints use tagged unions.
+    if (!field.properties && field.oneOf) {
+      const tag = field.oneOf[0].properties?.op ? 'op' : 'kind';
+      const choices = field.oneOf.filter(branch=>{
+        const type = branch.properties![tag];
+        return type.const !== undefined ? type.const === obj[tag] : type.enum?.includes(obj[tag] as string);
+      });
+      if (!choices.length) {
+        const allowed = field.oneOf.flatMap(branch=>branch.properties![tag].enum ?? [branch.properties![tag].const!]);
+        return path+'.'+tag+' must be one of '+[...new Set(allowed)].join(', ')+'.';
+      }
+      const branch = choices.length === 2 && Object.hasOwn(obj,'expectedVersion') ? choices[1] : choices[0];
+      return graphFieldError(branch,value,path);
+    }
+    const fields = field.properties!;
+    for (const key of field.required ?? []) {
+      if (!Object.hasOwn(obj,key)) return path+'.'+key+' is required.'+
+        (obj.op==='upsertNode' && !Object.hasOwn(obj,'expectedVersion') ? ' Provide type, title and summary for a new node or expectedVersion from find_nodes for an edit.' : '');
+    }
+    for (const [key,needs] of Object.entries(field.dependencies ?? {})) {
+      if (Object.hasOwn(obj,key)) for (const other of needs)
+        if (!Object.hasOwn(obj,other)) return path+'.'+other+' is required with '+key+'.';
+    }
+    for (const key of Object.keys(obj)) {
+      if (!Object.hasOwn(fields,key)) {
+        const location=/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key) ? path+'.'+key : path;
+        return location+' has an unsupported field. Allowed fields are '+Object.keys(fields).join(', ')+'.';
+      }
+      const problem=graphFieldError(fields[key],obj[key],path+'.'+key);
+      if (problem) return problem;
+    }
+    return;
+  }
+  let check=fieldChecks.get(field);
+  if (!check) {
+    check=baseValidator.getValidator(field as Parameters<AjvJsonSchemaValidator['getValidator']>[0]);
+    fieldChecks.set(field,check);
+  }
+  if (check(value).valid) return;
+  if (field.enum) return path+' must be one of '+field.enum.join(', ')+'.';
+  if (field.format==='uuid') return path+' requires a UUID.';
+  if (field.type==='integer') return path+' requires an integer in the range '+field.minimum+' to '+field.maximum+'.';
+  if (field.type==='boolean') return path+' requires true or false.';
+  if (field.pattern) {
+    if (path.endsWith('.key') || path.includes('.keys[')) return path+' must match [a-z0-9][a-z0-9._-]{0,63}.';
+    if (path.endsWith('.commit')) return path+' requires a full 40 or 64 digit hexadecimal commit ID.';
+    if (path.endsWith('.idempotencyKey')) return path+' requires 16 to 128 printable ASCII characters without spaces. Use a fresh UUID.';
+    return path+' requires a relative repository path of 1 to 512 characters without backslashes, empty or dot segments.';
+  }
+  return path+' requires a string of '+field.minLength+' to '+field.maxLength+' characters.';
 }
